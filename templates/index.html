@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>World Cup Assistant</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, sans-serif;
+      background: #f5f5f5;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+    }
+
+    .container {
+      background: #fff;
+      width: 100%;
+      max-width: 680px;
+      border-radius: 12px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.1);
+      overflow: hidden;
+    }
+
+    header {
+      background: #1a1a2e;
+      color: #fff;
+      padding: 20px 24px;
+    }
+
+    header h1 { font-size: 1.2rem; font-weight: 600; }
+    header p  { font-size: 0.8rem; color: #aaa; margin-top: 4px; }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      border-bottom: 1px solid #eee;
+    }
+
+    .tab {
+      flex: 1;
+      padding: 12px;
+      text-align: center;
+      font-size: 0.9rem;
+      cursor: pointer;
+      color: #888;
+      border-bottom: 2px solid transparent;
+      transition: all 0.15s;
+      user-select: none;
+    }
+
+    .tab.active {
+      color: #1a1a2e;
+      border-bottom-color: #1a1a2e;
+      font-weight: 600;
+    }
+
+    .tab.disabled {
+      color: #ccc;
+      cursor: not-allowed;
+    }
+
+    /* Panels */
+    .panel { display: none; }
+    .panel.active { display: flex; flex-direction: column; }
+
+    /* Chat panel */
+    #chat {
+      padding: 20px 24px;
+      min-height: 320px;
+      max-height: 480px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .msg {
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      line-height: 1.5;
+      max-width: 90%;
+    }
+
+    .msg.user  { background: #1a1a2e; color: #fff; align-self: flex-end; }
+    .msg.bot   { background: #f0f0f0; color: #222; align-self: flex-start; }
+    .msg.error { background: #fdecea; color: #c0392b; align-self: flex-start; }
+
+    .sources { font-size: 0.75rem; color: #888; margin-top: 6px; }
+    .sources span { font-weight: 600; color: #555; }
+
+    .chat-footer {
+      padding: 16px 24px;
+      border-top: 1px solid #eee;
+      display: flex;
+      gap: 10px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      padding: 10px 14px;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      outline: none;
+    }
+
+    input[type="text"]:focus { border-color: #1a1a2e; }
+
+    /* Upload panel */
+    #upload-panel {
+      padding: 32px 24px;
+      gap: 20px;
+    }
+
+    .upload-box {
+      border: 2px dashed #ddd;
+      border-radius: 8px;
+      padding: 32px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+
+    .upload-box:hover { border-color: #1a1a2e; }
+
+    .upload-box p { font-size: 0.9rem; color: #888; margin-top: 8px; }
+
+    input[type="file"] { display: none; }
+
+    #file-label {
+      font-size: 0.9rem;
+      color: #555;
+      margin-top: 4px;
+    }
+
+    #status-msg {
+      font-size: 0.85rem;
+      padding: 10px 14px;
+      border-radius: 8px;
+      display: none;
+    }
+
+    #status-msg.syncing  { background: #fff8e1; color: #b45309; display: block; }
+    #status-msg.complete { background: #e8f5e9; color: #2e7d32; display: block; }
+    #status-msg.failed   { background: #fdecea; color: #c0392b; display: block; }
+
+    /* Shared button */
+    button {
+      padding: 10px 20px;
+      background: #1a1a2e;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+
+    button:disabled { background: #999; cursor: not-allowed; }
+
+    #upload-btn { width: 100%; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>⚽ World Cup Assistant</h1>
+      <p>Ask anything about FIFA World Cup history, teams, and players.</p>
+    </header>
+
+    <div class="tabs">
+      <div class="tab active" id="tab-chat" onclick="switchTab('chat')">Chat</div>
+      <div class="tab" id="tab-upload" onclick="switchTab('upload')">Upload File</div>
+    </div>
+
+    <!-- Chat Panel -->
+    <div class="panel active" id="chat-panel">
+      <div id="chat"></div>
+      <div class="chat-footer">
+        <input id="input" type="text" placeholder="e.g. Who won the 2018 World Cup?" autofocus />
+        <button id="send">Ask</button>
+      </div>
+    </div>
+
+    <!-- Upload Panel -->
+    <div class="panel" id="upload-panel">
+      <label for="file-input">
+        <div class="upload-box">
+          <strong>Click to select a file</strong>
+          <p>Supported: .txt, .csv, .md</p>
+        </div>
+      </label>
+      <input type="file" id="file-input" accept=".txt,.csv,.md" onchange="onFileChange(this)" />
+      <div id="file-label">No file selected</div>
+      <div id="status-msg"></div>
+      <button id="upload-btn" onclick="uploadFile()" disabled>Upload & Sync</button>
+    </div>
+  </div>
+
+  <script>
+    let syncing = false;
+
+    // ── Tab switching ──────────────────────────────────────────
+    function switchTab(name) {
+      if (name === "chat" && syncing) return;
+
+      document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+      document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+
+      document.getElementById(`tab-${name}`).classList.add("active");
+      document.getElementById(`${name}-panel`).classList.add("active");
+    }
+
+    function setSyncing(value) {
+      syncing = value;
+      const chatTab = document.getElementById("tab-chat");
+      chatTab.classList.toggle("disabled", value);
+    }
+
+    // ── Chat ──────────────────────────────────────────────────
+    const chat  = document.getElementById("chat");
+    const input = document.getElementById("input");
+    const send  = document.getElementById("send");
+
+    function addMsg(text, type, sources = []) {
+      const div = document.createElement("div");
+      div.className = `msg ${type}`;
+      div.textContent = text;
+      if (sources.length) {
+        const s = document.createElement("div");
+        s.className = "sources";
+        s.innerHTML = `<span>Sources:</span> ${sources.map(u => u.split("/").pop()).join(", ")}`;
+        div.appendChild(s);
+      }
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+      return div;
+    }
+
+    async function sendQuestion() {
+      const q = input.value.trim();
+      if (!q) return;
+      input.value = "";
+      send.disabled = true;
+      addMsg(q, "user");
+      const loader = addMsg("Thinking...", "bot");
+      try {
+        const res  = await fetch("/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question: q }),
+        });
+        const data = await res.json();
+        loader.remove();
+        data.error ? addMsg(data.error, "error") : addMsg(data.answer, "bot", data.sources || []);
+      } catch {
+        loader.remove();
+        addMsg("Network error. Please try again.", "error");
+      } finally {
+        send.disabled = false;
+        input.focus();
+      }
+    }
+
+    send.addEventListener("click", sendQuestion);
+    input.addEventListener("keydown", e => { if (e.key === "Enter") sendQuestion(); });
+
+    // ── Upload ────────────────────────────────────────────────
+    function onFileChange(input) {
+      const label  = document.getElementById("file-label");
+      const btn    = document.getElementById("upload-btn");
+      const status = document.getElementById("status-msg");
+      label.textContent  = input.files[0]?.name || "No file selected";
+      btn.disabled       = !input.files[0];
+      status.className   = "";
+      status.textContent = "";
+    }
+
+    async function uploadFile() {
+      const fileInput = document.getElementById("file-input");
+      const status    = document.getElementById("status-msg");
+      const btn       = document.getElementById("upload-btn");
+
+      if (!fileInput.files[0]) return;
+
+      const form = new FormData();
+      form.append("file", fileInput.files[0]);
+
+      setSyncing(true);
+      btn.disabled       = true;
+      status.className   = "syncing";
+      status.textContent = "Uploading and syncing knowledge base... please wait.";
+
+      try {
+        const res  = await fetch("/upload", { method: "POST", body: form });
+        const data = await res.json();
+
+        if (data.status === "complete") {
+          status.className   = "complete";
+          status.textContent = "Sync complete! You can now switch to the Chat tab.";
+        } else {
+          status.className   = "failed";
+          status.textContent = `Sync failed: ${data.reason || data.error || "unknown error"}`;
+        }
+      } catch {
+        status.className   = "failed";
+        status.textContent = "Network error during upload.";
+      } finally {
+        setSyncing(false);
+        btn.disabled = false;
+        fileInput.value = "";
+        document.getElementById("file-label").textContent = "No file selected";
+      }
+    }
+  </script>
+</body>
+</html>
